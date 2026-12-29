@@ -1,14 +1,23 @@
-"""CLI entrypoint for running LLM prompt regression evaluations."""
+"""CLI entrypoint for running 7-parameter LLM prompt regression evaluations."""
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any
 
 from harness.evaluators import CaseResult, evaluate_case
 from harness.runners import PROMPT_VARIANTS, run_prompt
+
+
+def _p95(values: list[float]) -> float:
+    if not values:
+        return 0.0
+    ordered = sorted(values)
+    idx = max(0, math.ceil(0.95 * len(ordered)) - 1)
+    return round(ordered[idx], 3)
 
 
 def summarize_results(variant: str, results: list[CaseResult]) -> dict[str, Any]:
@@ -23,10 +32,16 @@ def summarize_results(variant: str, results: list[CaseResult]) -> dict[str, Any]
     return {
         "variant": variant,
         "pass_rate": round(sum(1 for r in results if r.passed) / total * 100, 1),
+        "weighted_score": round(sum(r.weighted_score for r in results) / total, 1),
         "json_valid": round(sum(1 for r in results if r.json_valid) / total * 100, 1),
+        "schema_complete": round(sum(1 for r in results if r.schema_complete) / total * 100, 1),
         "category_acc": round(sum(1 for r in results if r.category_match) / total * 100, 1),
         "priority_acc": round(sum(1 for r in results if r.priority_match) / total * 100, 1),
+        "enum_valid": round(sum(1 for r in results if r.enum_valid) / total * 100, 1),
+        "lang_preserved": round(sum(1 for r in results if r.language_preserved) / total * 100, 1),
+        "summary_concise": round(sum(1 for r in results if r.summary_concise) / total * 100, 1),
         "avg_latency_ms": round(sum(r.latency_ms for r in results) / total, 3),
+        "p95_latency_ms": _p95([r.latency_ms for r in results]),
         "est_cost_per_1k": cost_per_1k,
         "failures": [r.case_id for r in results if not r.passed],
     }
@@ -34,18 +49,20 @@ def summarize_results(variant: str, results: list[CaseResult]) -> dict[str, Any]
 
 def render_markdown(dataset_size: int, provider: str, summaries: list[dict[str, Any]]) -> str:
     lines = [
-        "# LLM Prompt Regression Evaluation Report",
+        "# LLM Prompt Regression Evaluation Report (7-Parameter Rubric)",
         "",
         f"- Dataset size: **{dataset_size}** test cases (EN + AR support triage)",
         f"- Runner mode: `{provider}`",
         "",
-        "| Prompt Variant | Pass Rate | Valid JSON | Category Acc | Priority Acc | Avg Latency (ms) | Est. Cost / 1k req |",
-        "| :--- | :---: | :---: | :---: | :---: | :---: | :---: |",
+        "| Variant | Pass Rate | Weighted Score | Valid JSON | Schema OK | Cat Acc | Pri Acc | Enum Valid | Lang Match | Concise | p95 (ms) | Cost / 1k |",
+        "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
     ]
     for s in summaries:
         lines.append(
-            f"| `{s['variant']}` | {s['pass_rate']}% | {s['json_valid']}% | "
-            f"{s['category_acc']}% | {s['priority_acc']}% | {s['avg_latency_ms']} | ${s['est_cost_per_1k']:.4f} |"
+            f"| `{s['variant']}` | {s['pass_rate']}% | {s['weighted_score']}% | "
+            f"{s['json_valid']}% | {s['schema_complete']}% | {s['category_acc']}% | "
+            f"{s['priority_acc']}% | {s['enum_valid']}% | {s['lang_preserved']}% | "
+            f"{s['summary_concise']}% | {s['p95_latency_ms']} | ${s['est_cost_per_1k']:.4f} |"
         )
 
     lines.append("")
@@ -58,7 +75,7 @@ def render_markdown(dataset_size: int, provider: str, summaries: list[dict[str, 
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run LLM prompt regression evaluations.")
+    parser = argparse.ArgumentParser(description="Run 7-parameter LLM prompt regression evaluations.")
     parser.add_argument("--dataset", required=True, help="Path to golden JSON dataset")
     parser.add_argument("--variants", nargs="+", default=["v1_naive", "v2_structured"])
     parser.add_argument("--provider", default="local", choices=["local", "openai"])

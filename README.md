@@ -1,26 +1,25 @@
 # LLM Evaluation Harness & Prompt Regression Tester
 
-A lightweight CLI evaluation tool for measuring prompt quality, JSON schema validity, latency, and estimated cost per 1,000 requests across golden datasets (EN & AR). Designed to run locally or in **CI pipelines** via `--fail-below`.
+A flagship CLI evaluation harness for grading LLM prompts across a **7-parameter weighted rubric**, estimating cost per 1,000 requests, measuring `p95` latency, and blocking bad prompt changes in CI via `--fail-below`.
 
-## Architecture
+## 7-Parameter Grading Rubric (Weighted 100%)
 
-```mermaid
-flowchart LR
-    DS[Golden Dataset JSON] --> CLI[harness.cli]
-    CLI --> R1[Runner: v1_naive]
-    CLI --> R2[Runner: v2_structured]
-    R1 & R2 --> EV[Evaluators: JSON + Category + Priority]
-    EV --> RPT[Markdown Report + CI Exit Gate]
-```
+| Parameter | Weight | What It Checks |
+| :--- | :---: | :--- |
+| **Category Accuracy** | 25% | Exact match against golden category label |
+| **Priority Accuracy** | 20% | Exact match against golden urgency level |
+| **Valid JSON** | 15% | Strict JSON object parsing (no prose wrappers) |
+| **Schema Complete** | 15% | Required keys present (`category`, `priority`, `summary`) |
+| **Enum Valid (Hallucination Gate)** | 10% | Values strictly within allowed category/priority enums |
+| **Language Preserved** | 10% | Arabic input produces Arabic summary; English produces English |
+| **Summary Concise** | 5% | Non-empty summary under 80 characters |
 
-## Latest Evaluation Report
+## Latest Evaluation Report (16 EN/AR Tickets)
 
-Dataset: **16** test cases (EN + AR support triage) | Runner mode: `local`
-
-| Prompt Variant | Pass Rate | Valid JSON | Category Acc | Priority Acc | Avg Latency (ms) | Est. Cost / 1k req |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| `v1_naive` | 31.2% | 93.8% | 50.0% | 50.0% | 0.004 | $0.0358 |
-| `v2_structured` | 93.8% | 100.0% | 93.8% | 100.0% | 0.004 | $0.0400 |
+| Variant | Pass Rate | Weighted Score | Valid JSON | Schema OK | Cat Acc | Pri Acc | Enum Valid | Lang Match | Concise | p95 (ms) | Cost / 1k |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `v1_naive` | 31.2% | 74.1% | 93.8% | 93.8% | 50.0% | 50.0% | 93.8% | 93.8% | 93.8% | 0.009 | $0.0358 |
+| `v2_structured` | 93.8% | 98.4% | 100.0% | 100.0% | 93.8% | 100.0% | 100.0% | 100.0% | 100.0% | 0.005 | $0.0400 |
 
 Failed cases:
 - `v1_naive`: `t-01, t-03, t-04, t-05, t-09, t-11, t-12, t-13, t-14, t-15, t-16`
@@ -32,21 +31,10 @@ Failed cases:
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
-# Run regression benchmark and fail CI if pass rate < 85%
 python -m harness.cli \
   --dataset datasets/support_triage.json \
   --output reports/latest.md \
   --fail-below 85
 
-# Run live against OpenAI (optional)
-export OPENAI_API_KEY=your_key_here
-python -m harness.cli --dataset datasets/support_triage.json --provider openai
-
-# Run unit tests
 pytest -v
 ```
-
-## Trade-offs & Next Steps
-
-- **Rule-Based Exact Match vs. LLM-as-Judge**: Exact field matching is deterministic, fast, and free for structured JSON classification; free-form text outputs should add an optional rubric-based judge.
-- **Cost Modeling**: Token pricing is configurable per variant in `harness/runners.py`.
