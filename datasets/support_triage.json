@@ -1,0 +1,18 @@
+[
+  {"id": "t-01", "input": "I was charged twice on my Visa card this morning, please refund the duplicate charge!", "expected": {"category": "billing", "priority": "high"}},
+  {"id": "t-02", "input": "Our production API is returning 500 errors and is completely down right now.", "expected": {"category": "technical", "priority": "high"}},
+  {"id": "t-03", "input": "My package arrived damaged with a cracked screen, need replacement.", "expected": {"category": "shipping", "priority": "high"}},
+  {"id": "t-04", "input": "How do I upgrade our team plan to Enterprise billing?", "expected": {"category": "account", "priority": "low"}},
+  {"id": "t-05", "input": "What are your customer support hours during weekends?", "expected": {"category": "general", "priority": "low"}},
+  {"id": "t-06", "input": "Can you resend last month's invoice for accounting?", "expected": {"category": "billing", "priority": "medium"}},
+  {"id": "t-07", "input": "My delivery is delayed by two days, any tracking update?", "expected": {"category": "shipping", "priority": "medium"}},
+  {"id": "t-08", "input": "I need help resetting my 2FA login authenticator.", "expected": {"category": "technical", "priority": "medium"}},
+  {"id": "t-09", "input": "Please cancel my monthly subscription before next renewal.", "expected": {"category": "account", "priority": "medium"}},
+  {"id": "t-10", "input": "There is a minor UI bug on the export modal when clicking save.", "expected": {"category": "technical", "priority": "medium"}},
+  {"id": "t-11", "input": "تم خصم مبلغ الاشتراك مرتين من بطاقتي، أرجو استرداد المبلغ فوراً.", "expected": {"category": "billing", "priority": "high"}},
+  {"id": "t-12", "input": "الطلب وصل تالف والعبوة مفتوحة.", "expected": {"category": "shipping", "priority": "high"}},
+  {"id": "t-13", "input": "الموقع متوقف ويعطي خطأ عند تسجيل الدخول.", "expected": {"category": "technical", "priority": "high"}},
+  {"id": "t-14", "input": "ما هي ساعات عمل الدعم الفني؟", "expected": {"category": "general", "priority": "low"}},
+  {"id": "t-15", "input": "أريد ترقية الباقة الخاصة بشركتنا.", "expected": {"category": "account", "priority": "medium"}},
+  {"id": "t-16", "input": "متى سيتم توصيل طلبي رقم 4412؟", "expected": {"category": "shipping", "priority": "medium"}}
+]
