@@ -25,6 +25,16 @@ Failed cases:
 - `v1_naive`: `t-01, t-03, t-04, t-05, t-09, t-11, t-12, t-13, t-14, t-15, t-16`
 - `v2_structured`: `t-04` *(ambiguous ticket mentioning both "upgrade plan" and "billing")*
 
+## Platform-Aware Prompt Optimizer (`harness/optimizer.py`)
+
+Evaluates any raw prompt across **6 quality/efficiency parameters (0–100 + Grade A–D)**, estimates token/credit savings, rewrites it for **Claude Code**, **Google Antigravity**, **OpenAI Codex**, **Claude**, **Gemini**, or **ChatGPT**, and recommends domain-matched **skills, MCPs, and connectors**.
+
+```bash
+python -m harness.optimizer \
+  --platform claude_code \
+  --prompt "build a SaaS dashboard with Supabase auth and pytest tests"
+```
+
 ## Quickstart
 
 ```bash
