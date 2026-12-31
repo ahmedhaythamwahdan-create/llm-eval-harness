@@ -1,4 +1,6 @@
-"""Platform-aware AI prompt evaluator, optimizer, and skill/connector recommender.
+"""Rule-based prompt checker, rewriter, and skill/connector recommender.
+
+Scores come from keyword rules, not from a model, and are a checklist rather than a measurement.
 
 Supports:
 - Coding agents: claude_code, antigravity, codex
@@ -143,7 +145,6 @@ class OptimizationResult:
     score_breakdown: list[ParamScore]
     issues: list[str]
     detected_domains: list[str]
-    estimated_credit_savings_pct: int
     optimized_prompt: str
     recommended_skills: list[str]
     recommended_connectors: list[str]
@@ -309,7 +310,6 @@ def optimize_prompt(raw_prompt: str, platform: str = "claude_code") -> Optimizat
             if c not in connectors:
                 connectors.append(c)
 
-    savings_pct = max(12, min(62, round((100 - score) * 0.65)))
     return OptimizationResult(
         platform=key,
         platform_label=PLATFORMS[key]["label"],
@@ -318,7 +318,6 @@ def optimize_prompt(raw_prompt: str, platform: str = "claude_code") -> Optimizat
         score_breakdown=breakdown,
         issues=issues,
         detected_domains=domains,
-        estimated_credit_savings_pct=savings_pct,
         optimized_prompt=optimized,
         recommended_skills=skills[:6],
         recommended_connectors=connectors[:6],
@@ -340,7 +339,6 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"# Prompt Optimization Report — {result.platform_label}")
     print(f"- Original Score: **{result.score}/100 (Grade {result.grade})**")
-    print(f"- Estimated Credit Savings: **~{result.estimated_credit_savings_pct}%** fewer round-trip tokens")
     print(f"- Detected Domains: {', '.join(result.detected_domains)}")
     if result.issues:
         print("\n## Issues Found")
