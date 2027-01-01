@@ -2,8 +2,10 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from harness.cli import main
-from harness.evaluators import evaluate_case, parse_json_output
+from harness.evaluators import ALLOWED_CATEGORIES, ALLOWED_PRIORITIES, evaluate_case, parse_json_output
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -62,6 +64,29 @@ def test_cli_runs_and_passes_threshold(tmp_path):
     ])
     assert exit_code == 0
     content = report_path.read_text(encoding="utf-8")
-    assert "Weighted Score" in content
-    assert "Enum Valid" in content
-    assert "Lang Match" in content
+    assert "Weighted" in content
+    assert "Enum" in content
+    assert "Language" in content
+
+
+@pytest.mark.parametrize("provider", ["gemini", "openai"])
+def test_live_provider_without_key_fails_loudly(monkeypatch, capsys, provider):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    code = main(["--dataset", str(ROOT / "datasets" / "support_triage.json"), "--provider", provider])
+    assert code == 2
+    assert "Weighted" not in capsys.readouterr().out
+
+
+def test_simulator_report_says_no_model_was_called(capsys):
+    main(["--dataset", str(ROOT / "datasets" / "support_triage.json")])
+    assert "No AI model was called" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("name", ["arabic_support_dev.json", "arabic_support_test.json"])
+def test_datasets_are_well_formed(name):
+    cases = json.loads((ROOT / "datasets" / name).read_text(encoding="utf-8"))
+    assert len({c["id"] for c in cases}) == len(cases) >= 50
+    for c in cases:
+        assert c["expected"]["category"] in ALLOWED_CATEGORIES
+        assert c["expected"]["priority"] in ALLOWED_PRIORITIES

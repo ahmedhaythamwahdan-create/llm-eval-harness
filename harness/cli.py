@@ -9,7 +9,14 @@ from pathlib import Path
 from typing import Any
 
 from harness.evaluators import CaseResult, evaluate_case
-from harness.runners import PROMPT_VARIANTS, run_prompt
+from harness.runners import (
+    DEFAULT_MODELS,
+    PRICES,
+    PROMPTS,
+    ConfigError,
+    require_key,
+    run_prompt,
+)
 
 
 def _p95(values: list[float]) -> float:
@@ -20,15 +27,12 @@ def _p95(values: list[float]) -> float:
     return round(ordered[idx], 3)
 
 
-def summarize_results(variant: str, results: list[CaseResult]) -> dict[str, Any]:
+def summarize_results(variant: str, results: list[CaseResult], model: str = "") -> dict[str, Any]:
     total = max(len(results), 1)
-    meta = PROMPT_VARIANTS[variant]
     avg_in = sum(r.prompt_tokens for r in results) / total
     avg_out = sum(r.completion_tokens for r in results) / total
-    cost_per_1k = round(
-        avg_in * meta["in_price_per_1k"] + avg_out * meta["out_price_per_1k"],
-        4,
-    )
+    price = PRICES.get(model)
+    cost_per_1k = round(avg_in * price[0] + avg_out * price[1], 4) if price else None
     return {
         "variant": variant,
         "pass_rate": round(sum(1 for r in results if r.passed) / total * 100, 1),
@@ -47,55 +51,67 @@ def summarize_results(variant: str, results: list[CaseResult]) -> dict[str, Any]
     }
 
 
-def render_markdown(dataset_size: int, provider: str, summaries: list[dict[str, Any]]) -> str:
-    lines = [
-        "# LLM Prompt Regression Evaluation Report (7-Parameter Rubric)",
+def render_markdown(dataset_size: int, provider: str, model: str, summaries: list[dict[str, Any]]) -> str:
+    lines = ["# Prompt evaluation report", ""]
+    if provider == "simulator":
+        lines += [
+            "> **Simulator run. No AI model was called.** Scores come from keyword rules and only",
+            "> show that the harness works. Do not quote them as model or prompt results.",
+            "",
+        ]
+    lines += [
+        f"- Dataset: **{dataset_size}** tickets",
+        f"- Provider: `{provider}`" + (f", model `{model}`" if model else ""),
         "",
-        f"- Dataset size: **{dataset_size}** test cases (EN + AR support triage)",
-        f"- Runner mode: `{provider}`",
-        "",
-        "| Variant | Pass Rate | Weighted Score | Valid JSON | Schema OK | Cat Acc | Pri Acc | Enum Valid | Lang Match | Concise | p95 (ms) | Cost / 1k |",
-        "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
+        "| Variant | Pass rate | Weighted | Valid JSON | Schema | Category | Priority | Enum | Language | Concise | p95 ms | USD / 1k |",
+        "| :--- |" + " :---: |" * 11,
     ]
     for s in summaries:
+        cost = "n/a" if s["est_cost_per_1k"] is None else f"${s['est_cost_per_1k']:.4f}"
         lines.append(
             f"| `{s['variant']}` | {s['pass_rate']}% | {s['weighted_score']}% | "
             f"{s['json_valid']}% | {s['schema_complete']}% | {s['category_acc']}% | "
             f"{s['priority_acc']}% | {s['enum_valid']}% | {s['lang_preserved']}% | "
-            f"{s['summary_concise']}% | {s['p95_latency_ms']} | ${s['est_cost_per_1k']:.4f} |"
+            f"{s['summary_concise']}% | {s['p95_latency_ms']} | {cost} |"
         )
-
-    lines.append("")
-    lines.append("## Failed Cases")
+    lines += ["", "## Failed cases"]
     for s in summaries:
-        fails = ", ".join(s["failures"]) if s["failures"] else "None"
-        lines.append(f"- `{s['variant']}`: {fails}")
-    lines.append("")
-    return "\n".join(lines)
+        lines.append(f"- `{s['variant']}`: {', '.join(s['failures']) or 'None'}")
+    return "\n".join(lines) + "\n"
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run 7-parameter LLM prompt regression evaluations.")
     parser.add_argument("--dataset", required=True, help="Path to golden JSON dataset")
     parser.add_argument("--variants", nargs="+", default=["v1_naive", "v2_structured"])
-    parser.add_argument("--provider", default="local", choices=["local", "openai"])
+    parser.add_argument("--provider", default="simulator", choices=["simulator", "gemini", "openai"])
+    parser.add_argument("--model", default="", help="Model id for a live provider")
     parser.add_argument("--output", default="", help="Optional path to write Markdown report")
     parser.add_argument("--fail-below", type=float, default=0.0, help="Exit 1 if final variant pass rate < threshold (0-100)")
     args = parser.parse_args(argv)
+
+    model = ""
+    if args.provider != "simulator":
+        try:
+            require_key(args.provider)
+        except ConfigError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+        model = args.model or DEFAULT_MODELS[args.provider]
 
     dataset = json.loads(Path(args.dataset).read_text(encoding="utf-8"))
     summaries: list[dict[str, Any]] = []
 
     for variant in args.variants:
-        if variant not in PROMPT_VARIANTS:
+        if variant not in PROMPTS:
             raise ValueError(f"Unknown variant: {variant}")
         results: list[CaseResult] = []
         for case in dataset:
-            raw, latency_ms, in_tok, out_tok = run_prompt(variant, case["input"], provider=args.provider)
+            raw, latency_ms, in_tok, out_tok = run_prompt(variant, case["input"], args.provider, model)
             results.append(evaluate_case(case, raw, latency_ms, in_tok, out_tok))
-        summaries.append(summarize_results(variant, results))
+        summaries.append(summarize_results(variant, results, model))
 
-    report = render_markdown(len(dataset), args.provider, summaries)
+    report = render_markdown(len(dataset), args.provider, model, summaries)
     if args.output:
         out_path = Path(args.output)
         out_path.parent.mkdir(parents=True, exist_ok=True)

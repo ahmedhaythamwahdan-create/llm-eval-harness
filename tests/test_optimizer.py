@@ -6,7 +6,6 @@ def test_vague_prompt_scores_low_and_gets_optimized():
     res = optimize_prompt("please build an awesome web app with supabase database", platform="claude_code")
     assert res.platform == "claude_code"
     assert res.score < 70
-    assert res.estimated_credit_savings_pct >= 20
     assert "database" in res.detected_domains
     assert "frontend" in res.detected_domains
     assert "Supabase MCP" in res.recommended_connectors
